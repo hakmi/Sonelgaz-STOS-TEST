@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sonelgaz STOS TEST - Ingénierie & Essais</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Recharts (Version stable 2.1.9) -->
+    <script src="https://unpkg.com/prop-types/prop-types.min.js"></script>
+    <script src="https://unpkg.com/recharts@2.1.9/umd/Recharts.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+        }
+        
+        .glass-dark {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .graph-container {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255,255,255,0.05);
+            padding: 1rem;
+        }
+
+        /* Custom Scrollbar pour le look logiciel */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="h-screen overflow-hidden selection:bg-blue-500/30">
+    <div id="root" class="h-full w-full relative"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { 
+            BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
+            LineChart, Line, AreaChart, Area
+        } = window.Recharts;
+
+        // --- ICONES ---
+        const Icons = {
+            Zap: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+            Box: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>,
+            Target: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>,
+            Cable: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path d="M4 9a2 2 0 0 1-2-2V3h6v4a2 2 0 0 1-2 2Z"/><path d="M20 9a2 2 0 0 0 2-2V3h-6v4a2 2 0 0 0 2 2Z"/><path d="M12 22v-8"/><path d="M8 14h8"/><path d="M6 9v3a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9"/></svg>,
+            CheckSquare: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>,
+            TrendingUp: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+            Waves: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path d="M2 6c.6 0 1.2-.2 1.6-.6C4.1 4.6 4.6 4 5 4s.9.6 1.4 1.4C6.8 6.2 7.4 6.5 8 6.5s1.2-.3 1.6-.9C10.1 4.6 10.6 4 11 4s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C16.1 4.6 16.6 4 17 4s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C10.1 10.6 10.6 10 11 10s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C16.1 10.6 16.6 10 17 10s.9.6 1.4 1.4c.4.6 1 .9 1.6.9"/><path d="M2 12c.6 0 1.2-.2 1.6-.6C4.1 10.6 4.6 10 5 10s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C10.1 10.6 10.6 10 11 10s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C16.1 10.6 16.6 10 17 10s.9.6 1.4 1.4c.4.6 1 .9 1.6.9"/><path d="M2 18c.6 0 1.2-.2 1.6-.6C4.1 16.6 4.6 16 5 16s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C10.1 16.6 10.6 16 11 16s.9.6 1.4 1.4c.4.6 1 .9 1.6.9s1.2-.3 1.6-.9C16.1 16.6 16.6 16 17 16s.9.6 1.4 1.4c.4.6 1 .9 1.6.9"/></svg>,
+            Server: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>,
+            ShieldAlert: ({className}) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+        };
+
+        // ==========================================
+        // MODULE 1 : TRANSFORMATEUR (TTR & DGA avec Graphes)
+        // ==========================================
+        const TransformerModule = () => {
+            const [vHv, setVHv] = useState(60000);
+            const [vLv, setVLv] = useState(10000);
+            const [measRatio, setMeasRatio] = useState(10.4);
+            const [gas, setGas] = useState({ h2: 120, ch4: 80, c2h6: 40, c2h4: 15, c2h2: 0, co: 250 });
+
+            const calcTTR = () => {
+                const expected = (vHv / (vLv / Math.sqrt(3))); 
+                const error = Math.abs(((measRatio - expected) / expected) * 100).toFixed(3);
+                const pass = error <= 0.5;
+                return { expected: expected.toFixed(3), error, pass };
+            };
+            const ttrRes = calcTTR();
+
+            const calcDGA = () => {
+                const tdcg = parseInt(gas.h2) + parseInt(gas.ch4) + parseInt(gas.c2h6) + parseInt(gas.c2h4) + parseInt(gas.c2h2) + parseInt(gas.co);
+                let status = "", color = "", desc = "";
+                if (parseInt(gas.c2h2) > 35) { status = "ALERTE ARC ÉLECTRIQUE"; color = "text-rose-500"; desc = "Acétylène critique détecté."; } 
+                else if (tdcg <= 720) { status = "NORMAL (Cond. 1)"; color = "text-emerald-400"; desc = "Fonctionnement sain."; } 
+                else if (tdcg <= 1920) { status = "ATTENTION (Cond. 2)"; color = "text-amber-400"; desc = "Défaut mineur naissant."; } 
+                else if (tdcg <= 4630) { status = "ALARME (Cond. 3)"; color = "text-orange-500"; desc = "Défaut majeur en évolution."; } 
+                else { status = "CRITIQUE (Cond. 4)"; color = "text-rose-600"; desc = "Risque de claquage imminent."; }
+                return { tdcg, status, color, desc };
+            };
+            const dgaRes = calcDGA();
+
+            const dgaChartData = [
+                { name: 'H2', value: parseInt(gas.h2), fill: '#3b82f6' },
+                { name: 'CH4', value: parseInt(gas.ch4), fill: '#10b981' },
+                { name: 'C2H6', value: parseInt(gas.c2h6), fill: '#f59e0b' },
+                { name: 'C2H4', value: parseInt(gas.c2h4), fill: '#f97316' },
+                { name: 'C2H2', value: parseInt(gas.c2h2), fill: '#e11d48' },
+                { name: 'CO', value: parseInt(gas.co), fill: '#8b5cf6' }
+            ];
+
+            return (
+                <div className="space-y-6">
+                    {/* TTR Section */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-indigo-500/20 p-3 rounded-lg mr-4 border border-indigo-500/30"><Icons.Box className="w-6 h-6 text-indigo-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Test du Rapport de Transformation (TTR)</h2>
+                                <p className="text-sm text-slate-400">Validation $\pm 0.5\%$ selon norme IEC/IEEE pour transfo Dyn11.</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Tension Nomi. HT (V)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-indigo-500" value={vHv} onChange={e=>setVHv(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Tension Nomi. BT (V)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-indigo-500" value={vLv} onChange={e=>setVLv(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Rapport Mesuré</label><input type="number" step="0.01" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-indigo-500" value={measRatio} onChange={e=>setMeasRatio(e.target.value)} /></div>
+                        </div>
+                        <div className="flex justify-between items-center p-4 bg-slate-800/50 rounded-xl border border-slate-700/50">
+                            <div><p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Rapport Calculé (Théorique)</p><p className="text-xl font-black text-white">{ttrRes.expected}</p></div>
+                            <div className="text-right"><p className="text-xs text-slate-400 font-bold uppercase tracking-wider">Erreur %</p><p className={`text-2xl font-black ${ttrRes.pass ? 'text-emerald-400' : 'text-rose-500'}`}>{ttrRes.error} %</p><p className="text-xs font-bold mt-1 text-slate-300">{ttrRes.pass ? '✅ TEST RÉUSSI' : '❌ HORS TOLÉRANCE'}</p></div>
+                        </div>
+                    </div>
+
+                    {/* DGA Section */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center justify-between mb-6 border-b border-slate-700 pb-4">
+                            <div className="flex items-center">
+                                <div className="bg-orange-500/20 p-3 rounded-lg mr-4 border border-orange-500/30"><Icons.Activity className="w-6 h-6 text-orange-400"/></div>
+                                <div>
+                                    <h2 className="text-xl font-bold text-white">Diagnostic DGA Interactif</h2>
+                                    <p className="text-sm text-slate-400">Analyse des gaz dissous (Serveron / IEEE C57.104)</p>
+                                </div>
+                            </div>
+                            <div className="text-right hidden sm:block">
+                                <p className="text-xs text-slate-400 uppercase tracking-widest">Index TDCG</p>
+                                <p className={`text-3xl font-black ${dgaRes.color}`}>{dgaRes.tdcg} <span className="text-sm text-slate-500">ppm</span></p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="col-span-1 grid grid-cols-2 gap-3 bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                                {Object.keys(gas).map(g => (
+                                    <div key={g}>
+                                        <label className="block text-xs font-bold text-slate-400 mb-1 uppercase">{g} (ppm)</label>
+                                        <input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white text-sm outline-none focus:border-orange-500" value={gas[g]} onChange={e => setGas({...gas, [g]: e.target.value})} />
+                                    </div>
+                                ))}
+                                <div className="col-span-2 mt-4 p-4 rounded-lg bg-slate-900 border border-slate-700">
+                                    <p className={`font-black text-lg ${dgaRes.color}`}>{dgaRes.status}</p>
+                                    <p className="text-xs text-slate-400 mt-1">{dgaRes.desc}</p>
+                                </div>
+                            </div>
+
+                            <div className="col-span-2 graph-container flex flex-col h-[300px]">
+                                <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mb-2 pl-2">Spectre des Gaz Combustibles</p>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={dgaChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+                                        <XAxis dataKey="name" stroke="#94a3b8" tick={{fontSize: 12, fontWeight: 'bold'}} />
+                                        <YAxis stroke="#94a3b8" tick={{fontSize: 12}} />
+                                        <Tooltip cursor={{fill: 'rgba(255,255,255,0.05)'}} contentStyle={{backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', color:'#fff'}} />
+                                        <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                                            {dgaChartData.map((entry, index) => (
+                                                <Cell key={`cell-${index}`} fill={entry.fill} />
+                                            ))}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // MODULE 2 : PROTECTIONS (Courbes & Zones R-X)
+        // ==========================================
+        const ProtectionModule = () => {
+            // Relais Distance State
+            const [lineLength, setLineLength] = useState(62.0);
+            const [z1Mag, setZ1Mag] = useState(0.42); 
+            const [r1Mag, setR1Mag] = useState(0.12); 
+
+            // Overcurrent State
+            const [tms, setTms] = useState(0.1);
+            const [pickup, setPickup] = useState(1.0);
+
+            // Faults State
+            const [vll, setVll] = useState(60);
+            const [z1F, setZ1F] = useState(3.22);
+            const [z0F, setZ0F] = useState(13.01);
+
+            const calcDistance = useMemo(() => {
+                const X_total = parseFloat(lineLength) * parseFloat(z1Mag);
+                const R_total = parseFloat(lineLength) * parseFloat(r1Mag);
+                const Z1_X = X_total * 0.8; const Z1_R = R_total * 0.8;
+                const Z2_X = X_total * 1.2; const Z2_R = R_total * 1.2;
+                const rxData = [
+                    { R: 0, X: 0, Z1: 0, Z2: 0 },
+                    { R: Z1_R, X: Z1_X, Z1: Z1_X, Z2: Z2_X },
+                    { R: Z2_R, X: Z2_X, Z1: null, Z2: Z2_X }
+                ];
+                return { X_total, R_total, Z1_X, Z1_R, Z2_X, Z2_R, rxData };
+            }, [lineLength, z1Mag, r1Mag]);
+
+            const tccData = useMemo(() => {
+                let data = [];
+                for (let i = 1.5; i <= 20; i += 0.5) {
+                    let t = (parseFloat(tms) * 0.14) / (Math.pow(i, 0.02) - 1);
+                    data.push({ i_ratio: i, time: parseFloat(t.toFixed(2)) });
+                }
+                return data;
+            }, [tms]);
+
+            const calcFaults = () => {
+                const vln = (vll * 1000) / Math.sqrt(3);
+                const i3ph = (vln / z1F) / 1000;
+                const i1ph = (3 * vln / (Number(z1F)+Number(z1F)+Number(z0F))) / 1000;
+                return { i3ph: isNaN(i3ph)? 0 : i3ph.toFixed(2), i1ph: isNaN(i1ph)? 0 : i1ph.toFixed(2) };
+            };
+            const fRes = calcFaults();
+
+            return (
+                <div className="space-y-6">
+                    {/* CALCUL DEFAUTS */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-rose-500/20 p-3 rounded-lg mr-4 border border-rose-500/30"><Icons.ShieldAlert className="w-6 h-6 text-rose-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Calculateur de Courts-Circuits</h2>
+                                <p className="text-sm text-slate-400">Courants Icc Triphasé et Monophasé (Composantes Symétriques)</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Tension Réseau (kV)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-rose-500" value={vll} onChange={e=>setVll(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Impédance Z1 Ligne (Ω)</label><input type="number" step="0.1" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-rose-500" value={z1F} onChange={e=>setZ1F(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Impédance Z0 Homop. (Ω)</label><input type="number" step="0.1" className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white outline-none focus:border-rose-500" value={z0F} onChange={e=>setZ0F(e.target.value)} /></div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 text-center"><p className="text-xs font-bold text-rose-400 uppercase mb-1">Icc Triphasé</p><p className="text-3xl font-black text-white">{fRes.i3ph} kA</p></div>
+                            <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 text-center"><p className="text-xs font-bold text-orange-400 uppercase mb-1">Icc Monophasé</p><p className="text-3xl font-black text-white">{fRes.i1ph} kA</p></div>
+                        </div>
+                    </div>
+
+                    {/* RELAIS DISTANCE */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-purple-500/20 p-3 rounded-lg mr-4 border border-purple-500/30"><Icons.Target className="w-6 h-6 text-purple-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Relais de Distance : Plan R-X (D60 / P442)</h2>
+                                <p className="text-sm text-slate-400">Impédances Z1 (80%) et Z2 (120%) et représentation Quadrilatère</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="col-span-1 space-y-3 bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                                <div><label className="block text-xs font-bold text-slate-400 mb-1">Long. Ligne (km)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-sm outline-none focus:border-purple-500" value={lineLength} onChange={e=>setLineLength(e.target.value)} /></div>
+                                <div><label className="block text-xs font-bold text-slate-400 mb-1">X Ligne (Ω/km)</label><input type="number" step="0.01" className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-sm outline-none focus:border-purple-500" value={z1Mag} onChange={e=>setZ1Mag(e.target.value)} /></div>
+                                <div><label className="block text-xs font-bold text-slate-400 mb-1">R Ligne (Ω/km)</label><input type="number" step="0.01" className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white text-sm outline-none focus:border-purple-500" value={r1Mag} onChange={e=>setR1Mag(e.target.value)} /></div>
+                                
+                                <div className="mt-4 pt-4 border-t border-slate-700 space-y-2">
+                                    <div className="bg-slate-900 p-2 rounded border border-slate-700"><p className="text-[10px] text-slate-400 uppercase">Z1 (80%)</p><p className="text-emerald-400 font-mono font-bold text-sm">X: {calcDistance.Z1_X.toFixed(2)} Ω | R: {calcDistance.Z1_R.toFixed(2)} Ω</p></div>
+                                    <div className="bg-slate-900 p-2 rounded border border-slate-700"><p className="text-[10px] text-slate-400 uppercase">Z2 (120%)</p><p className="text-amber-400 font-mono font-bold text-sm">X: {calcDistance.Z2_X.toFixed(2)} Ω | R: {calcDistance.Z2_R.toFixed(2)} Ω</p></div>
+                                </div>
+                            </div>
+                            <div className="col-span-2 graph-container h-[320px]">
+                                <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mb-2 pl-2">Plan d'Impédance R-X</p>
+                                <ResponsiveContainer width="100%" height="90%">
+                                    <AreaChart data={calcDistance.rxData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                        <XAxis dataKey="R" type="number" stroke="#94a3b8" label={{ value: 'R (Ohms)', position: 'insideBottomRight', fill: '#94a3b8', fontSize: 12 }} />
+                                        <YAxis stroke="#94a3b8" label={{ value: 'X (Ohms)', angle: -90, position: 'insideLeft', fill: '#94a3b8', fontSize: 12 }} />
+                                        <Tooltip contentStyle={{backgroundColor: '#0f172a', borderColor: '#334155', color:'#fff'}} />
+                                        <Area type="monotone" dataKey="Z2" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.2} name="Zone 2" />
+                                        <Area type="monotone" dataKey="Z1" stroke="#10b981" fill="#10b981" fillOpacity={0.4} name="Zone 1" />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* RELAIS SURINTENSITÉ */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-sky-500/20 p-3 rounded-lg mr-4 border border-sky-500/30"><Icons.TrendingUp className="w-6 h-6 text-sky-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Courbe Temps/Courant (IEC 60255)</h2>
+                                <p className="text-sm text-slate-400">Simulation de déclenchement Standard Inverse</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="col-span-1 space-y-4 bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                                <div><label className="block text-xs font-bold text-slate-400 mb-1">Time Multiplier (TMS)</label><input type="number" step="0.05" className="w-full p-2 bg-slate-900 border border-slate-600 rounded text-white outline-none focus:border-sky-500" value={tms} onChange={e=>setTms(e.target.value)} /></div>
+                                <div className="bg-sky-500/10 p-4 rounded-lg border border-sky-500/20 mt-4">
+                                    <p className="text-xs text-sky-300 font-mono mb-2">Formule de déclenchement :</p>
+                                    <p className="text-sm font-bold text-white">t = (TMS × 0.14) / ((I/Is)^0.02 - 1)</p>
+                                </div>
+                            </div>
+                            <div className="col-span-2 graph-container h-[250px]">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={tccData} margin={{ top: 10, right: 20, left: 0, bottom: 10 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                                        <XAxis dataKey="i_ratio" type="number" stroke="#94a3b8" label={{ value: 'I / Is (Multiple du seuil)', position: 'bottom', fill: '#94a3b8', fontSize: 12, offset: 0 }} />
+                                        <YAxis stroke="#94a3b8" label={{ value: 'Temps (s)', angle: -90, position: 'insideLeft', fill: '#94a3b8', fontSize: 12 }} />
+                                        <Tooltip contentStyle={{backgroundColor: '#0f172a', borderColor: '#334155', color: '#fff'}} formatter={(val) => [val + ' s', 'Temps de Trip']} labelFormatter={(val) => 'I/Is = ' + val} />
+                                        <Line type="monotone" dataKey="time" stroke="#38bdf8" strokeWidth={3} dot={false} activeDot={{r: 6}} />
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // MODULE 3 : CÂBLES ET ISOLEMENT (TDR + PI/DAR)
+        // ==========================================
+        const CablesModule = () => {
+            const [echoTime, setEchoTime] = useState(12.5);
+            const [vop, setVop] = useState(160);
+            const [r30s, setR30s] = useState(500);
+            const [r1m, setR1m] = useState(800);
+            const [r10m, setR10m] = useState(2500);
+
+            const calcDistance = () => ((parseFloat(echoTime) * parseFloat(vop)) / 2).toFixed(1);
+            
+            const calcInsulation = () => {
+                let dar = (r1m / r30s).toFixed(2);
+                let pi = (r10m / r1m).toFixed(2);
+                let piStatus = pi < 1.0 ? "Dangereux" : pi < 2.0 ? "Douteux" : pi < 4.0 ? "Bon" : "Excellent";
+                let piColor = pi < 1.0 ? "text-rose-500" : pi < 2.0 ? "text-amber-400" : "text-emerald-400";
+                return { dar, pi, piStatus, piColor };
+            };
+            const insRes = calcInsulation();
+
+            return (
+                <div className="space-y-6">
+                    {/* TDR Section */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-cyan-500/20 p-3 rounded-lg mr-4 border border-cyan-500/30"><Icons.Cable className="w-6 h-6 text-cyan-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Échométrie TDR (Localisation de défaut)</h2>
+                                <p className="text-sm text-slate-400">Calcul de distance pour défauts de câbles HT (XLPE)</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div className="space-y-4">
+                                <div><label className="block text-sm font-bold text-slate-400 mb-1">Temps d'écho A/R (µs)</label><input type="number" step="0.1" className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-white outline-none focus:border-cyan-500" value={echoTime} onChange={e=>setEchoTime(e.target.value)} /></div>
+                                <div><label className="block text-sm font-bold text-slate-400 mb-1">Vélocité de Propagation VOP (m/µs)</label><input type="number" className="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-white outline-none focus:border-cyan-500" value={vop} onChange={e=>setVop(e.target.value)} /></div>
+                            </div>
+                            <div className="bg-slate-800/50 p-6 rounded-2xl flex flex-col items-center justify-center text-center border border-slate-700/50 shadow-inner">
+                                <p className="text-cyan-400 font-bold uppercase tracking-widest text-sm mb-2">Distance du Défaut</p>
+                                <p className="text-5xl font-black text-white">{calcDistance()} <span className="text-xl font-medium opacity-70">mètres</span></p>
+                                <p className="text-xs text-slate-500 mt-4 font-mono">D = (VOP × Temps) / 2</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Megger Section */}
+                    <div className="glass-panel p-6 rounded-2xl">
+                        <div className="flex items-center mb-6 border-b border-slate-700 pb-4">
+                            <div className="bg-emerald-500/20 p-3 rounded-lg mr-4 border border-emerald-500/30"><Icons.Waves className="w-6 h-6 text-emerald-400"/></div>
+                            <div>
+                                <h2 className="text-xl font-bold text-white">Diagnostic d'Isolement (Mégohmmètre)</h2>
+                                <p className="text-sm text-slate-400">Index de Polarisation PI & DAR (Norme Chauvin Arnoux)</p>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Résistance @ 30s (MΩ)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white outline-none focus:border-emerald-500" value={r30s} onChange={e=>setR30s(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Résistance @ 1m (MΩ)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white outline-none focus:border-emerald-500" value={r1m} onChange={e=>setR1m(e.target.value)} /></div>
+                            <div><label className="block text-xs font-bold text-slate-400 mb-1">Résistance @ 10m (MΩ)</label><input type="number" className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-white outline-none focus:border-emerald-500" value={r10m} onChange={e=>setR10m(e.target.value)} /></div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50"><p className="text-xs text-slate-400 font-bold uppercase">Ratio DAR (R1m/R30s)</p><p className="text-2xl font-black mt-1 text-white">{insRes.dar}</p></div>
+                            <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 flex justify-between items-center">
+                                <div><p className="text-xs text-slate-400 font-bold uppercase">Index PI (R10m/R1m)</p><p className="text-2xl font-black mt-1 text-white">{insRes.pi}</p></div>
+                                <div className={`text-right font-black text-xl ${insRes.piColor}`}>{insRes.piStatus}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // MODULE 4 : CANEVAS / CHECKLIST
+        // ==========================================
+        const ChecklistModule = () => {
+            const [tasks, setTasks] = useState([
+                { id: 1, section: "GIS SF6", desc: "Mesure Résistance de contact principale < 50 µΩ (Micro-Ohmmètre)", done: false },
+                { id: 2, section: "GIS SF6", desc: "Test d'étanchéité et alarmes du densimètre SF6 vérifiés", done: false },
+                { id: 3, section: "GIS SF6", desc: "Test diélectrique Haute Tension AC (HV Withstand) et PD validés", done: false },
+                { id: 4, section: "Transformateur", desc: "TTR, Résistance d'enroulement et Continuité OLTC conformes", done: false },
+                { id: 5, section: "Transformateur", desc: "Test de Rigidité Diélectrique (BDV) et Analyse DGA d'huile OK", done: false },
+                { id: 6, section: "Poste/Terre", desc: "Mesure de terre (méthode chute de potentiel 62%) inférieure à 1 Ohm", done: false },
+                { id: 7, section: "Protections", desc: "Tests d'injection primaire de bout en bout et stabilité 87B réalisés", done: false },
+                { id: 8, section: "SCADA", desc: "Interlocks testés et signaux IEC 61850 (GOOSE) reçus au Dispatching", done: false }
+            ]);
+
+            const toggleTask = (id) => setTasks(tasks.map(t => t.id === id ? { ...t, done: !t.done } : t));
+            const progress = Math.round((tasks.filter(t => t.done).length / tasks.length) * 100);
+
+            return (
+                <div className="glass-panel p-6 md:p-8 rounded-2xl">
+                    <div className="flex items-center mb-8 border-b border-slate-700 pb-4">
+                        <div className="bg-amber-500/20 p-3 rounded-xl mr-4 border border-amber-500/30"><Icons.CheckSquare className="w-6 h-6 text-amber-400"/></div>
+                        <div>
+                            <h2 className="text-xl font-bold text-white">Canevas de Commissioning Intégral</h2>
+                            <p className="text-sm text-slate-400">Validation finale avant l'autorisation de mise sous tension THT</p>
+                        </div>
+                    </div>
+
+                    <div className="mb-8">
+                        <div className="flex justify-between text-sm font-bold text-slate-300 mb-3">
+                            <span>Progression du Procès-Verbal (PV)</span>
+                            <span className={progress === 100 ? "text-emerald-400 text-lg" : "text-lg text-slate-300"}>{progress}%</span>
+                        </div>
+                        <div className="w-full bg-slate-800 rounded-full h-4 overflow-hidden border border-slate-700">
+                            <div className={`h-4 rounded-full transition-all duration-700 ease-out ${progress === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${progress}%` }}></div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {tasks.map(task => (
+                            <div key={task.id} onClick={() => toggleTask(task.id)} className={`flex items-start p-4 rounded-xl border cursor-pointer transition-all ${task.done ? 'bg-emerald-500/10 border-emerald-500/50 shadow-sm' : 'bg-slate-800/50 border-slate-700 hover:border-amber-500/50'}`}>
+                                <div className={`w-6 h-6 shrink-0 rounded-md flex items-center justify-center mr-4 border-2 mt-0.5 transition-colors ${task.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-500 bg-slate-900'}`}>
+                                    {task.done && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"></path></svg>}
+                                </div>
+                                <div>
+                                    <span className={`text-[10px] font-black uppercase tracking-widest ${task.done ? 'text-emerald-400' : 'text-slate-500'}`}>{task.section}</span>
+                                    <p className={`font-semibold text-sm leading-tight mt-1 ${task.done ? 'text-slate-500 line-through' : 'text-slate-200'}`}>{task.desc}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // DASHBOARD PRINCIPAL ET SIDEBAR
+        // ==========================================
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('dashboard');
+
+            const TabBtn = ({ id, icon: Icon, label }) => (
+                <button onClick={() => setActiveTab(id)} className={`w-full flex items-center space-x-3 px-4 py-3.5 rounded-lg font-bold text-sm transition-all duration-200 ${activeTab === id ? 'bg-blue-600 text-white shadow-lg border border-blue-500/50' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'}`}>
+                    <Icon className="w-5 h-5"/> <span>{label}</span>
+                </button>
+            );
+
+            return (
+                <div className="flex h-screen w-full relative">
+                    
+                    {/* ARRIÈRE-PLAN THT + GLASSMORPHISM */}
+                    <div className="absolute inset-0 z-0 bg-slate-950">
+                        <img src="https://images.unsplash.com/photo-1541888049688-6623d3ab2e88?auto=format&fit=crop&q=80" alt="Lignes THT" className="w-full h-full object-cover opacity-20 mix-blend-luminosity" />
+                        <div className="absolute inset-0 bg-gradient-to-tr from-slate-950 via-slate-900/90 to-blue-900/30"></div>
+                    </div>
+
+                    {/* SIDEBAR LOGICIEL */}
+                    <div className="w-72 glass-dark text-white flex flex-col shadow-2xl z-20 hidden lg:flex shrink-0">
+                        <div className="p-5 flex items-center space-x-4 border-b border-slate-700/50 bg-slate-900/60">
+                            <div className="bg-white p-1.5 rounded-lg shadow-lg flex-shrink-0">
+                                <img src="https://upload.wikimedia.org/wikipedia/commons/e/ee/Sonelgaz_logo.svg" alt="Sonelgaz" className="w-7 h-7 object-contain" onError={(e) => { e.target.onerror = null; e.target.src = "https://via.placeholder.com/28x28.png?text=SG"; }} />
+                            </div>
+                            <div>
+                                <h1 className="font-black text-lg tracking-tight text-white leading-tight">Sonelgaz STOS</h1>
+                                <p className="text-[10px] text-blue-400 font-bold uppercase tracking-widest">Test & Commissioning</p>
+                            </div>
+                        </div>
+                        
+                        <div className="p-4 flex-grow space-y-1.5 overflow-y-auto">
+                            <div className="pt-2 pb-2 px-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Menu Principal</div>
+                            <TabBtn id="dashboard" icon={Icons.Server} label="Vue d'ensemble" />
+                            <TabBtn id="protect" icon={Icons.Target} label="Protections & Graphes" />
+                            <TabBtn id="transfo" icon={Icons.Box} label="Transformateur (DGA)" />
+                            <TabBtn id="cables" icon={Icons.Cable} label="Câbles & Isolants" />
+                            <TabBtn id="check" icon={Icons.CheckSquare} label="Commissioning (PV)" />
+                        </div>
+
+                        {/* SIGNATURE MINIMISÉE */}
+                        <div className="p-4 bg-slate-900/80 border-t border-slate-800 text-center">
+                            <p className="text-[9px] text-slate-400 font-black uppercase tracking-widest mb-1">Plateforme réalisée par</p>
+                            <p className="text-xs font-bold text-blue-400">MR. HAKMI ABDELKRIM</p>
+                            <p className="text-[9px] text-slate-500 mt-0.5">INGÉNIEUR ÉTUDES - SONELGAZ STOS/DIST ORAN</p>
+                        </div>
+                    </div>
+
+                    {/* MAIN AREA */}
+                    <div className="flex-1 flex flex-col h-full relative z-10 overflow-y-auto">
+                        
+                        {/* Header Mobile */}
+                        <div className="lg:hidden glass-dark p-4 flex justify-between items-center text-white sticky top-0 z-30 shadow-md">
+                            <div className="flex items-center space-x-2"><span className="font-black text-blue-400">Sonelgaz STOS</span></div>
+                            <select className="bg-slate-800 text-xs p-2 rounded border border-slate-700 outline-none" value={activeTab} onChange={e=>setActiveTab(e.target.value)}>
+                                <option value="dashboard">Vue d'ensemble</option>
+                                <option value="protect">Protections & Graphes</option>
+                                <option value="transfo">Transformateur (DGA)</option>
+                                <option value="cables">Câbles & Isolants</option>
+                                <option value="check">Commissioning (PV)</option>
+                            </select>
+                        </div>
+
+                        <div className="p-4 md:p-6 lg:p-8 w-full max-w-6xl mx-auto space-y-6">
+                            
+                            {activeTab === 'dashboard' && (
+                                <div className="animate-fadeIn space-y-8 pb-10">
+                                    <header className="mb-10 text-white">
+                                        <h1 className="text-4xl md:text-6xl font-black tracking-tight drop-shadow-lg">Plateforme d'Essais et Réglages HT/THT</h1>
+                                        <p className="text-slate-300 mt-4 text-xl max-w-3xl font-light drop-shadow-md">Le hub d'ingénierie exclusif pour la mise en service, le paramétrage des relais de distance et le diagnostic DGA.</p>
+                                    </header>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div onClick={()=>setActiveTab('protect')} className="glass-panel p-6 rounded-2xl shadow-xl hover:bg-slate-800/80 transition-all cursor-pointer group flex items-start border-t-4 border-t-purple-500">
+                                            <div className="bg-purple-500/20 p-4 rounded-xl mr-5 border border-purple-500/30 group-hover:scale-110 transition-transform"><Icons.Target className="w-8 h-8 text-purple-400"/></div>
+                                            <div><h3 className="font-black text-white text-xl">Protections & Graphes</h3><p className="text-sm text-slate-400 mt-2 font-medium">Réglages Zones Z1/Z2 Quadrilatéral (D60/P442) et courbes TCC.</p></div>
+                                        </div>
+                                        <div onClick={()=>setActiveTab('transfo')} className="glass-panel p-6 rounded-2xl shadow-xl hover:bg-slate-800/80 transition-all cursor-pointer group flex items-start border-t-4 border-t-indigo-500">
+                                            <div className="bg-indigo-500/20 p-4 rounded-xl mr-5 border border-indigo-500/30 group-hover:scale-110 transition-transform"><Icons.Box className="w-8 h-8 text-indigo-400"/></div>
+                                            <div><h3 className="font-black text-white text-xl">Transformateurs</h3><p className="text-sm text-slate-400 mt-2 font-medium">Calcul d'erreur TTR et diagnostic interactif des gaz dissous (DGA).</p></div>
+                                        </div>
+                                        <div onClick={()=>setActiveTab('cables')} className="glass-panel p-6 rounded-2xl shadow-xl hover:bg-slate-800/80 transition-all cursor-pointer group flex items-start border-t-4 border-t-cyan-500">
+                                            <div className="bg-cyan-500/20 p-4 rounded-xl mr-5 border border-cyan-500/30 group-hover:scale-110 transition-transform"><Icons.Cable className="w-8 h-8 text-cyan-400"/></div>
+                                            <div><h3 className="font-black text-white text-xl">Câbles & Isolants</h3><p className="text-sm text-slate-400 mt-2 font-medium">Échométrie TDR (vitesse VOP) et Mégohmmètre (Index PI & DAR).</p></div>
+                                        </div>
+                                        <div onClick={()=>setActiveTab('check')} className="glass-panel p-6 rounded-2xl shadow-xl hover:bg-slate-800/80 transition-all cursor-pointer group flex items-start border-t-4 border-t-amber-500">
+                                            <div className="bg-amber-500/20 p-4 rounded-xl mr-5 border border-amber-500/30 group-hover:scale-110 transition-transform"><Icons.CheckSquare className="w-8 h-8 text-amber-400"/></div>
+                                            <div><h3 className="font-black text-white text-xl">Commissioning</h3><p className="text-sm text-slate-400 mt-2 font-medium">PV de mise sous tension interactif, GIS SF6, et validation MALT.</p></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'protect' && <div className="animate-fadeIn pb-10">
+                                <header className="mb-6"><h2 className="text-3xl font-black text-white tracking-tight drop-shadow-md">Protections Relais & Défauts</h2></header>
+                                <ProtectionModule />
+                            </div>}
+                            
+                            {activeTab === 'transfo' && <div className="animate-fadeIn pb-10">
+                                <header className="mb-6"><h2 className="text-3xl font-black text-white tracking-tight drop-shadow-md">Diagnostics Transformateurs</h2></header>
+                                <TransformerModule />
+                            </div>}
+                            
+                            {activeTab === 'cables' && <div className="animate-fadeIn pb-10">
+                                <header className="mb-6"><h2 className="text-3xl font-black text-white tracking-tight drop-shadow-md">Câbles & Mesures Diélectriques</h2></header>
+                                <CablesModule />
+                            </div>}
+                            
+                            {activeTab === 'check' && <div className="animate-fadeIn pb-10">
+                                <header className="mb-6"><h2 className="text-3xl font-black text-white tracking-tight drop-shadow-md">Procédures de Commissioning</h2></header>
+                                <ChecklistModule />
+                            </div>}
+
+                            {/* SIGNATURE BAS DE PAGE MOBILE */}
+                            <div className="lg:hidden mt-10 text-center border-t border-slate-700/50 pt-6 pb-4">
+                                <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest mb-1">Plateforme réalisée par</p>
+                                <p className="text-sm font-bold text-blue-400">MR. HAKMI ABDELKRIM</p>
+                                <p className="text-[10px] text-slate-500 mt-0.5">INGÉNIEUR ÉTUDES - SONELGAZ STOS/DIST ORAN</p>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
